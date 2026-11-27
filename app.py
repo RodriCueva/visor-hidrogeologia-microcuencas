@@ -93,7 +93,7 @@ def microcuenca_detalle(path, mtime, layer, mid):
 def resumen_micro(path, mtime, mid):
     with sqlite3.connect(path) as conn:
         return pd.read_sql_query('''
-            SELECT MODELO_TIP, SUBMODELO, MODELO,
+            SELECT UNI_HIDROGEO, MODELO_TIP, SUBMODELO, MODELO,
                    N_POLIGONOS, N_INTERSECCIONES, AREA_KM2, PORC_MICRO
             FROM TB_RESUMEN_HIDROGEOLOGIA
             WHERE ID_MICRO = ?
@@ -113,7 +113,7 @@ def hidrogeologia_micro(path, mtime, mid):
         raise ValueError('La capa hidrogeológica no tiene CRS.')
     return g
 
-# Paleta extendida: una categoría MODELO_TIP conserva su color entre microcuencas.
+# Paleta extendida: una categoría UNI_HIDROGEO conserva su color entre microcuencas.
 PALETA = ['#B77843','#568CA5','#A89B56','#C97D70','#658B72','#9076A5',
           '#D4A95C','#7F9BA3','#B58C82','#6980B4','#A4A66B','#8E7D65',
           '#6A9F9D','#BD8BBD','#B6A17D','#7794C0','#C7A37B','#6B8473',
@@ -131,8 +131,8 @@ def clasificacion(valor):
 @st.cache_data(show_spinner=False)
 def categorias_principales(path, mtime):
     with sqlite3.connect(path) as conn:
-        df = pd.read_sql_query('SELECT DISTINCT MODELO_TIP FROM TB_RESUMEN_HIDROGEOLOGIA', conn)
-    return sorted({clasificacion(v) for v in df['MODELO_TIP'] if clasificacion(v) != SIN_CLASIFICACION})
+        df = pd.read_sql_query('SELECT DISTINCT UNI_HIDROGEO FROM TB_RESUMEN_HIDROGEOLOGIA', conn)
+    return sorted({clasificacion(v) for v in df['UNI_HIDROGEO'] if clasificacion(v) != SIN_CLASIFICACION})
 
 def construir_colores(categorias):
     # Mapa determinista de categorías: evita que el color dependa de la microcuenca.
@@ -164,7 +164,7 @@ st.markdown('''<style>
 </style>''', unsafe_allow_html=True)
 
 st.title('Visor hidrogeológico por microcuenca')
-st.caption('Caracterización hidrogeológica · Clasificaciones MODELO_TIP, SUBMODELO y MODELO · Análisis de áreas en EPSG:32718')
+st.caption('Caracterización hidrogeológica · Unidades hidrogeológicas · UNI_HIDROGEO · Análisis de áreas en EPSG:32718')
 
 try:
     micros, capas = inventario(str(MICRO), MICRO.stat().st_mtime)
@@ -262,7 +262,7 @@ else:
     st.subheader(f'Microcuenca {mid} · {uh}')
     c1, c2, c3 = st.columns(3)
     c1.metric('Área de microcuenca', f'{area:,.3f} km²')
-    c2.metric('Tipos hidrogeológicos', f'{resumen["MODELO_TIP"].map(clasificacion).nunique():,}' if not resumen.empty else '0')
+    c2.metric('Unidades hidrogeológicas', f'{resumen["UNI_HIDROGEO"].map(clasificacion).nunique():,}' if not resumen.empty else '0')
     c3.metric('Cobertura hidrogeológica', f'{cobertura:.2f} %')
     if area_sin_cobertura > 1e-7:
         st.info(f'Sin cobertura espacial hidrogeológica: {area_sin_cobertura:.4f} km² ({max(0, 100 - cobertura):.2f} % de la microcuenca). No se asigna ninguna clase a esta superficie.')
@@ -271,19 +271,19 @@ else:
 
     if not resumen.empty:
         resumen = resumen.copy()
-        for col in ['MODELO_TIP', 'SUBMODELO', 'MODELO']:
+        for col in ['UNI_HIDROGEO', 'MODELO_TIP', 'SUBMODELO', 'MODELO']:
             resumen[col] = resumen[col].map(clasificacion)
-        resumen['COLOR'] = resumen['MODELO_TIP'].map(COLORES).fillna(COLOR_SIN_CLASIFICACION)
+        resumen['COLOR'] = resumen['UNI_HIDROGEO'].map(COLORES).fillna(COLOR_SIN_CLASIFICACION)
         resumen['PORC_TEXTO'] = resumen['PORC_MICRO'].map(lambda x: f'{x:.2f} %')
-        # Agregación por MODELO_TIP para mapa, gráfico y leyenda coherentes.
-        distribucion = (resumen.groupby('MODELO_TIP', as_index=False)
+        # Agregación por UNI_HIDROGEO para mapa, gráfico y leyenda coherentes.
+        distribucion = (resumen.groupby('UNI_HIDROGEO', as_index=False)
                         .agg(AREA_KM2=('AREA_KM2', 'sum'), PORC_MICRO=('PORC_MICRO', 'sum'),
                              N_INTERSECCIONES=('N_INTERSECCIONES', 'sum'))
                         .sort_values('AREA_KM2', ascending=False).reset_index(drop=True))
-        distribucion['COLOR'] = distribucion['MODELO_TIP'].map(COLORES).fillna(COLOR_SIN_CLASIFICACION)
+        distribucion['COLOR'] = distribucion['UNI_HIDROGEO'].map(COLORES).fillna(COLOR_SIN_CLASIFICACION)
         distribucion['PORC_TEXTO'] = distribucion['PORC_MICRO'].map(lambda x: f'{x:.2f} %')
     else:
-        distribucion = pd.DataFrame(columns=['MODELO_TIP','AREA_KM2','PORC_MICRO','N_INTERSECCIONES','COLOR','PORC_TEXTO'])
+        distribucion = pd.DataFrame(columns=['UNI_HIDROGEO','AREA_KM2','PORC_MICRO','N_INTERSECCIONES','COLOR','PORC_TEXTO'])
 
     mapa_col, datos_col = st.columns([1.20, 1.15], gap='medium')
     with mapa_col:
@@ -292,11 +292,11 @@ else:
         if not hidro.empty:
             hidro = hidro.to_crs(4326)
             for _, r in hidro.iterrows():
-                tipo = clasificacion(r.get('MODELO_TIP'))
+                tipo = clasificacion(r.get('UNI_HIDROGEO'))
                 color = COLORES.get(tipo, COLOR_SIN_CLASIFICACION)
                 area_h = float(r['AREA_KM2'])
                 porc = float(r['PORC_MICRO'])
-                tooltip = (f'<b>Lito-Permeabilidad:</b> {html.escape(tipo)}<br>'
+                tooltip = (f'<b>Unidad hidrogeológica:</b> {html.escape(tipo)}<br>'
                            f'<b>Área:</b> {area_h:.4f} km² · <b>Porcentaje:</b> {porc:.2f}%')
                 folium.GeoJson(
                     r.geometry.__geo_interface__,
@@ -315,54 +315,55 @@ else:
         mapa.fit_bounds([[miny-dy*0.14, minx-dx*0.14], [maxy+dy*0.14, maxx+dx*0.14]])
         st_folium(mapa, height=625, use_container_width=True,
                   key=f'hidro_detalle_{mid}_{base}', returned_objects=[])
-        st.caption('Pasa el cursor sobre cada polígono para consultar MODELO_TIP, SUBMODELO, MODELO, área y porcentaje.')
+        st.caption('Pasa el cursor sobre cada polígono para consultar unidad hidrogeológica, área y porcentaje.')
 
     with datos_col:
-        st.markdown('#### Distribución hidrogeológica por Lito-Permeabilidad')
+        st.markdown('#### Distribución por unidad hidrogeológica')
         if distribucion.empty:
             st.info('No se encontraron clasificaciones hidrogeológicas para esta microcuenca.')
         else:
             limite_x = max(113, float(distribucion['PORC_MICRO'].max()) * 1.20 + 3)
-            orden = distribucion['MODELO_TIP'].tolist()
+            orden = distribucion['UNI_HIDROGEO'].tolist()
             barras = alt.Chart(distribucion).mark_bar(size=24, cornerRadiusEnd=3).encode(
                 x=alt.X('PORC_MICRO:Q', title='Porcentaje de microcuenca (%)', scale=alt.Scale(domain=[0, limite_x])),
-                y=alt.Y('MODELO_TIP:N', sort=orden, title=None, axis=alt.Axis(labelLimit=350, labelFontSize=11)),
-                color=alt.Color('MODELO_TIP:N', scale=alt.Scale(domain=orden, range=distribucion['COLOR'].tolist()), legend=None),
-                tooltip=[alt.Tooltip('MODELO_TIP:N', title='Tipo hidrogeológico'),
+                y=alt.Y('UNI_HIDROGEO:N', sort=orden, title=None, axis=alt.Axis(labelLimit=350, labelFontSize=11)),
+                color=alt.Color('UNI_HIDROGEO:N', scale=alt.Scale(domain=orden, range=distribucion['COLOR'].tolist()), legend=None),
+                tooltip=[alt.Tooltip('UNI_HIDROGEO:N', title='Unidad hidrogeológica'),
                          alt.Tooltip('AREA_KM2:Q', format='.4f', title='Área (km²)'),
                          alt.Tooltip('PORC_MICRO:Q', format='.2f', title='Porcentaje (%)')]
             )
             etiquetas = alt.Chart(distribucion).mark_text(align='left', baseline='middle', dx=7, fontSize=12, fontWeight='bold').encode(
                 x=alt.X('PORC_MICRO:Q', scale=alt.Scale(domain=[0, limite_x])),
-                y=alt.Y('MODELO_TIP:N', sort=orden), text='PORC_TEXTO:N', color=alt.value('#B7C2CC')
+                y=alt.Y('UNI_HIDROGEO:N', sort=orden), text='PORC_TEXTO:N', color=alt.value('#B7C2CC')
             )
             grafico = (barras + etiquetas).properties(height=max(280, len(distribucion)*52)).configure_view(strokeWidth=0)
             st.altair_chart(grafico, use_container_width=True)
             with st.expander('Leyenda y distribución', expanded=True):
                 for _, r in distribucion.iterrows():
-                    nombre = html.escape(r['MODELO_TIP'])
+                    nombre = html.escape(r['UNI_HIDROGEO'])
                     st.markdown(f'<div class="legend-row"><span class="legend-swatch" style="background:{r["COLOR"]}"></span><span>{nombre} — <b>{r["PORC_MICRO"]:.2f}%</b></span></div>', unsafe_allow_html=True)
                 if area_sin_cobertura > 1e-7:
                     st.markdown(f'<div class="legend-row"><span class="legend-swatch" style="background:{COLOR_SIN_COBERTURA}"></span><span>Sin cobertura espacial — <b>{max(0, 100-cobertura):.2f}%</b></span></div>', unsafe_allow_html=True)
 
     # El detalle descriptivo ocupa todo el ancho, debajo del mapa y del gráfico.
-    st.markdown('##### Detalle de la hidrogeología por Lito-Permeabilidad')
+    st.markdown('##### Detalle por unidad hidrogeológica')
     st.caption('Las descripciones de Submodelo y Modelo se muestran completas, sin recortar el texto.')
     if resumen.empty:
         st.info('No hay descripciones hidrogeológicas para esta microcuenca.')
     else:
-        tabla = resumen[['MODELO_TIP','SUBMODELO','MODELO','N_POLIGONOS','N_INTERSECCIONES','AREA_KM2','PORC_MICRO']].rename(columns={
-            'MODELO_TIP':'Lito-Permeabilidad', 'SUBMODELO':'Submodelo', 'MODELO':'Modelo',
+        tabla = resumen[['UNI_HIDROGEO','MODELO_TIP','SUBMODELO','MODELO','N_POLIGONOS','N_INTERSECCIONES','AREA_KM2','PORC_MICRO']].rename(columns={
+            'UNI_HIDROGEO':'Unidad hidrogeológica', 'MODELO_TIP':'Lito-Permeabilidad', 'SUBMODELO':'Submodelo', 'MODELO':'Modelo',
             'N_POLIGONOS':'N.º polígonos', 'N_INTERSECCIONES':'N.º intersecciones',
             'AREA_KM2':'Área (km²)', 'PORC_MICRO':'% microcuenca'})
         # Tabla HTML de ancho completo: las descripciones extensas hacen salto de línea.
         filas_html = []
         for _, fila in tabla.iterrows():
-            color = COLORES.get(fila['Lito-Permeabilidad'], COLOR_SIN_CLASIFICACION)
+            color = COLORES.get(fila['Unidad hidrogeológica'], COLOR_SIN_CLASIFICACION)
             filas_html.append(
                 '<tr>'
-                f'<td><span class="hydro-dot" style="background:{color}"></span><strong>{html.escape(str(fila["Lito-Permeabilidad"]))}</strong></td>'
-                f'<td>{html.escape(str(fila["Submodelo"]))}</td>'
+                f'<td><span class="hydro-dot" style="background:{color}"></span><strong>{html.escape(str(fila["Unidad hidrogeológica"]))}</strong></td>'
+                f'<td>{html.escape(str(fila["Lito-Permeabilidad"]))}</td>'
+                 f'<td>{html.escape(str(fila["Submodelo"]))}</td>'
                 f'<td>{html.escape(str(fila["Modelo"]))}</td>'
                 f'<td class="hydro-num">{float(fila["Área (km²)"]):.4f}</td>'
                 f'<td class="hydro-num">{float(fila["% microcuenca"]):.2f} %</td>'
@@ -372,27 +373,28 @@ else:
         .hydro-table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:.89rem}
         .hydro-table th,.hydro-table td{border:1px solid rgba(140,150,150,.3);padding:12px;vertical-align:top;text-align:left;overflow-wrap:anywhere;white-space:normal;line-height:1.55}
         .hydro-table th{background:rgba(140,150,150,.12)}
-        .hydro-table th:nth-child(1){width:17%}
-        .hydro-table th:nth-child(2){width:33%}
-        .hydro-table th:nth-child(3){width:32%}
-        .hydro-table th:nth-child(4){width:10%}
+        .hydro-table th:nth-child(1){width:19%}
+        .hydro-table th:nth-child(2){width:17%}
+        .hydro-table th:nth-child(3){width:25%}
+        .hydro-table th:nth-child(4){width:23%}
         .hydro-table th:nth-child(5){width:8%}
+        .hydro-table th:nth-child(6){width:8%}
         .hydro-num{text-align:right!important;white-space:nowrap!important;font-variant-numeric:tabular-nums}
         .hydro-dot{display:inline-block;width:11px;height:11px;border-radius:2px;margin-right:7px}
         </style>''', unsafe_allow_html=True)
         encabezado = ('<table class="hydro-table"><thead><tr>'
-                      '<th>Lito-Permeabilidad</th><th>Submodelo</th><th>Modelo</th>'
+                      '<th>Unidad hidrogeológica</th><th>Lito-Permeabilidad</th><th>Submodelo</th><th>Modelo</th>'
                       '<th>Área (km²)</th><th>% microcuenca</th>'
                       '</tr></thead><tbody>')
         st.markdown(encabezado + ''.join(filas_html) + '</tbody></table>', unsafe_allow_html=True)
         st.download_button('Descargar distribución CSV', data=tabla.to_csv(index=False).encode('utf-8-sig'),
                            file_name=f'hidrogeologia_micro_{mid}.csv', mime='text/csv', use_container_width=True)
 
-    st.caption('Fuente: GEOCATMIN — Mapa Hidrogeológico del Perú. Mapa Hidrogeológico Nacional (2003), escala 1:2 000 000.')
+    st.caption('Homologación: campo CLAS_HICRO del shapefile nacional distribuido por GEO GPS Perú. Fuente cartográfica original: GEOCATMIN — Mapa Hidrogeológico del Perú. Mapa Hidrogeológico Nacional (2003), escala 1:2 000 000.')
 
     with st.expander('Información técnica y control de calidad', expanded=False):
-        st.write('Fuente: GEOCATMIN — Mapa Hidrogeológico del Perú. Mapa Hidrogeológico Nacional, versión 2003, escala 1:2 000 000. Áreas calculadas mediante intersección espacial en EPSG:32718.')
-        st.write('MODELO_TIP determina el color. SUBMODELO y MODELO se conservan como atributos descriptivos.')
+        st.write('Homologación: campo CLAS_HICRO del shapefile nacional distribuido por GEO GPS Perú. Fuente cartográfica original: GEOCATMIN — Mapa Hidrogeológico del Perú. Mapa Hidrogeológico Nacional, versión 2003, escala 1:2 000 000. Áreas calculadas mediante intersección espacial en EPSG:32718.')
+        st.write('UNI_HIDROGEO determina el color. MODELO_TIP, SUBMODELO y MODELO se conservan como atributos descriptivos.')
         st.write('«Sin clasificación» significa atributo nulo; «Sin cobertura espacial» significa ausencia de intersección cartográfica. No se imputan categorías a superficies sin cobertura.')
         if not control.empty:
             st.dataframe(control, hide_index=True, use_container_width=True)
