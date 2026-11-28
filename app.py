@@ -390,10 +390,10 @@ else:
         st.download_button('Descargar distribución CSV', data=tabla.to_csv(index=False).encode('utf-8-sig'),
                            file_name=f'hidrogeologia_micro_{mid}.csv', mime='text/csv', use_container_width=True)
 
-    st.caption('Homologación: campo CLAS_HICRO del shapefile nacional distribuido por GEO GPS Perú. Fuente cartográfica original: GEOCATMIN — Mapa Hidrogeológico del Perú. Mapa Hidrogeológico Nacional (2003), escala 1:2 000 000.')
+    st.caption('Fuente cartográfica original: GEOCATMIN — Mapa Hidrogeológico del Perú. Mapa Hidrogeológico Nacional (2003), escala 1:2 000 000.')
 
     with st.expander('Información técnica y control de calidad', expanded=False):
-        st.write('Homologación: campo CLAS_HICRO del shapefile nacional distribuido por GEO GPS Perú. Fuente cartográfica original: GEOCATMIN — Mapa Hidrogeológico del Perú. Mapa Hidrogeológico Nacional, versión 2003, escala 1:2 000 000. Áreas calculadas mediante intersección espacial en EPSG:32718.')
+        st.write('Fuente cartográfica original: GEOCATMIN — Mapa Hidrogeológico del Perú. Mapa Hidrogeológico Nacional, versión 2003, escala 1:2 000 000. Áreas calculadas mediante intersección espacial en EPSG:32718.')
         st.write('UNI_HIDROGEO determina el color. MODELO_TIP, SUBMODELO y MODELO se conservan como atributos descriptivos.')
         st.write('«Sin clasificación» significa atributo nulo; «Sin cobertura espacial» significa ausencia de intersección cartográfica. No se imputan categorías a superficies sin cobertura.')
         if not control.empty:
